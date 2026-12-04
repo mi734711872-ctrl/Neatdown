@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><meta name="description" content="Remote ZIP Browser">
+<title>Remote ZIP Browser</title><link rel="stylesheet" href="style.css">
+</head>
+<body><main class="app">
+<header class="hero"><div class="brand"><span class="logo">ZIP</span><div><h1>Remote ZIP Browser</h1><p>اعرض محتويات الأرشيف وحمّل الملف الذي تحتاجه فقط</p></div></div><span class="tag">Static • GitHub Pages</span></header>
+<section class="panel"><label for="zipUrl">رابط ملف ZIP</label><div class="url-row"><input id="zipUrl" type="url" placeholder="https://example.com/archive.zip" autocomplete="url"><button id="loadBtn" class="primary">عرض الملفات</button></div><div class="quick-row"><button id="sampleBtn" class="subtle">استخدام رابط المثال</button><span class="hint">يحتاج المصدر إلى HTTP Range وCORS للسماح بالقراءة من المتصفح.</span></div></section>
+<section id="statusBox" class="status hidden" role="status" aria-live="polite"><span id="statusIcon">ℹ</span><span id="statusText">جاهز</span></section>
+<section id="results" class="panel hidden"><div class="results-head"><div><h2>محتويات الأرشيف</h2><p id="archiveMeta">—</p></div><input id="searchInput" type="search" placeholder="بحث باسم الملف أو المجلد"></div><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>النوع</th><th>الحجم</th><th>الإجراء</th></tr></thead><tbody id="fileRows"></tbody></table></div><p class="footnote">الحجم هو حجم الملف بعد فك الضغط كما هو مسجل داخل ZIP. تنزيل ملف منفرد قد يجلب جزءاً من الأرشيف ويفك ضغطه داخل المتصفح.</p></section>
+<footer><p>يعمل الموقع داخل المتصفح ولا يرفع محتويات الأرشيف إلى خادم خاص به.</p><p>مكتبة <a href="https://github.com/gyng/remote-zip" target="_blank" rel="noopener">remote-zip</a> • مناسب لـ GitHub Pages</p></footer>
+</main><script type="module" src="app.js"></script></body></html>
