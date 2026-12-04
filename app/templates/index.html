@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neatdown | Remote ZIP Browser</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<header class="header">
+<div class="brand">
+<div class="logo">N</div>
+<div>
+<h1>Neatdown</h1>
+<span>Remote Archive Explorer</span>
+</div>
+</div>
+<div class="status">● Local</div>
+</header>
+
+<main>
+<section class="hero">
+<div class="tag">REMOTE ZIP BROWSER</div>
+<h2>Explore archives.<br><span>Without downloading.</span></h2>
+<p>Browse remote ZIP files using HTTP Range requests.</p>
+</section>
+
+<section class="panel">
+<label for="zipurl">ZIP ARCHIVE URL</label>
+<div class="inputbox">
+<input id="zipurl" type="url"
+placeholder="https://example.com/archive.zip">
+</div>
+<button id="scan">Inspect Archive</button>
+<div id="message" class="message">
+Enter a direct ZIP download URL to begin.
+</div>
+</section>
+
+<section class="info-grid">
+<div class="info-card">
+<span class="caption">CONNECTION</span>
+<strong id="connection">Not tested</strong>
+</div>
+<div class="info-card">
+<span class="caption">ARCHIVE SIZE</span>
+<strong id="filesize">Unknown</strong>
+</div>
+<div class="info-card">
+<span class="caption">RANGE SUPPORT</span>
+<strong id="range">Unknown</strong>
+</div>
+</section>
+
+<section class="browser">
+<div class="browser-head">
+<h3>Archive Contents</h3>
+<span id="filecount">0 items</span>
+</div>
+<div class="empty">
+<div class="archive-icon">ZIP</div>
+<h3>No archive opened</h3>
+<p>Archive entries will appear here after inspection.</p>
+</div>
+</section>
+
+<footer>
+Neatdown · Local Archive Tools
+<p>Server bound to localhost only.</p>
+</footer>
+</main>
+<script src="/static/js/app.js"></script>
+</body>
+</html>
