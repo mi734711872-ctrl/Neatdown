@@ -1,110 +1,108 @@
-import { Zip } from "https://esm.sh/@gyng/remote-zip";
-
+// Remote ZIP Browser V3 Fix: bind UI first, load ZIP library only when needed.
 const $ = id => document.getElementById(id);
 const urlInput=$("zipUrl"), loadBtn=$("loadBtn"), statusBox=$("status"),
  summary=$("summary"), results=$("results"), rows=$("fileRows"),
  filterInput=$("filter"), count=$("count"), diagBtn=$("diagBtn"),
  diagOutput=$("diagOutput");
-
 let entries=[];
+let zipLibraryPromise=null;
 const sampleUrl="https://mirrors.lolinet.com/firmware/lenomola/2024/fogona/official/USC/XT2413-2_FOGONA_USC_13_T3TFS33.66-37-2-2-3_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml.zip";
 
-function status(message,type=""){statusBox.className="status "+type;statusBox.textContent=message;}
+function status(message,type=""){if(statusBox){statusBox.className="status "+type;statusBox.textContent=message;}}
+function showDiag(message){if(diagOutput)diagOutput.textContent=message;}
+function validateUrl(){
+ const url=urlInput?.value.trim()||"";
+ if(!url){status("أدخل رابط ZIP أولًا.","error");return null;}
+ try{const u=new URL(url);if(!["http:","https:"].includes(u.protocol))throw new Error("الرابط يجب أن يكون HTTP أو HTTPS");return url;}
+ catch(e){status("رابط غير صالح: "+e.message,"error");return null;}
+}
 function sizeText(n){
  if(n==null||!Number.isFinite(Number(n)))return "—";
- n=Number(n);const u=["B","KiB","MiB","GiB","TiB"];let i=0;
- while(n>=1024&&i<u.length-1){n/=1024;i++;}
- return `${n.toFixed(i===0?0:2)} ${u[i]}`;
+ n=Number(n);const units=["B","KiB","MiB","GiB","TiB"];let i=0;
+ while(n>=1024&&i<units.length-1){n/=1024;i++;}
+ return `${n.toFixed(i?2:0)} ${units[i]}`;
 }
 function render(list=entries){
- rows.replaceChildren();count.textContent=`${list.length} عنصر`;
+ if(!rows)return;
+ rows.replaceChildren();
+ if(count)count.textContent=`${list.length} عنصر`;
  for(const item of list){
-  const tr=document.createElement("tr"),path=document.createElement("td");
-  path.className="path";path.textContent=item.name;
+  const tr=document.createElement("tr"),name=document.createElement("td");
+  name.className="path";name.textContent=item.name;
   const type=document.createElement("td");type.textContent=item.directory?"مجلد":"ملف";
   const size=document.createElement("td");size.textContent=item.directory?"—":sizeText(item.size);
   const action=document.createElement("td");
-  if(!item.directory){const btn=document.createElement("button");btn.textContent="تنزيل";btn.addEventListener("click",()=>downloadEntry(item));action.append(btn);}
+  if(!item.directory){const b=document.createElement("button");b.type="button";b.textContent="تنزيل";b.addEventListener("click",()=>downloadEntry(item));action.appendChild(b);}
   else action.textContent="—";
-  tr.append(path,type,size,action);rows.append(tr);
+  tr.append(name,type,size,action);rows.appendChild(tr);
  }
 }
-function validateUrl(){
- const url=urlInput.value.trim();
- if(!url){status("أدخل رابط ZIP أولًا.","error");return null;}
- try{const parsed=new URL(url);if(!["http:","https:"].includes(parsed.protocol))throw Error("يجب أن يكون الرابط HTTP أو HTTPS");return url;}
- catch(e){status(`الرابط غير صالح: ${e.message}`,"error");return null;}
-}
-async function fetchWithTimeout(url,options={},ms=12000){
- const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),ms);
- try{return await fetch(url,{...options,signal:controller.signal});}
- finally{clearTimeout(timer);}
+function getZipLibrary(){
+ if(!zipLibraryPromise)zipLibraryPromise=import("https://esm.sh/@gyng/remote-zip")
+  .then(m=>{if(!m.Zip)throw new Error("المكتبة لم تُرجع Zip");return m.Zip;});
+ return zipLibraryPromise;
 }
 async function readArchive(){
  const url=validateUrl();if(!url)return;
- loadBtn.disabled=true;entries=[];rows.replaceChildren();results.classList.add("hidden");summary.classList.add("hidden");
- status("جارٍ طلب فهرس الأرشيف…");
+ loadBtn.disabled=true;entries=[];if(rows)rows.replaceChildren();
+ results?.classList.add("hidden");summary?.classList.add("hidden");
+ status("جارٍ تحميل مكتبة ZIP ثم قراءة الفهرس…");
  try{
+  const Zip=await getZipLibrary();
   const zip=new Zip(url);
   const list=await zip.getEntries();
   entries=list.map(e=>({name:e.filename,directory:Boolean(e.isDirectory),size:e.uncompressedSize??e.size??null,entry:e})).sort((a,b)=>a.name.localeCompare(b.name));
-  render();results.classList.remove("hidden");summary.classList.remove("hidden");
-  summary.textContent=`نجحت قراءة الفهرس: ${entries.length} عنصر.`;
-  status("تمت قراءة الأرشيف بنجاح.","ok");
- }catch(e){
-  console.error("ZIP read error:",e);
-  status(`فشلت قراءة الأرشيف. ${describeError(e)} إذا كان الخطأ Failed to fetch، فالسبب المحتمل CORS أو حظر/تعذر الشبكة.`, "error");
- }finally{loadBtn.disabled=false;}
-}
-function describeError(e){
- if(e?.name==="AbortError")return "انتهت مهلة الاتصال.";
- return `${e?.name||"Error"}: ${e?.message||String(e)}`;
+  render();results?.classList.remove("hidden");summary?.classList.remove("hidden");
+  if(summary)summary.textContent=`تمت قراءة الفهرس: ${entries.length} عنصر.`;
+  status("نجحت قراءة فهرس الأرشيف.","ok");
+ }catch(e){console.error(e);status(`فشل التحميل أو قراءة ZIP: ${e.name||"Error"} — ${e.message||e}. افتح تشخيص الاتصال لمعرفة هل السبب CORS أو المكتبة أو الشبكة.`,"error");showDiag(`خطأ قراءة ZIP:\\n${e.stack||e}`);}
+ finally{loadBtn.disabled=false;}
 }
 async function downloadEntry(item){
  try{
-  status(`جارٍ تجهيز الملف: ${item.name}`);
+  status("جارٍ تجهيز الملف: "+item.name);
   const blob=await item.entry.getData(new Blob());
   const u=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=u;a.download=item.name.split("/").pop()||"download";
-  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
-  status(`تم تجهيز تنزيل ${item.name}.`,"ok");
- }catch(e){console.error(e);status(`تعذر التنزيل: ${describeError(e)}.`, "error");}
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+  status("تم تجهيز تنزيل الملف.","ok");
+ }catch(e){status(`فشل تنزيل الملف: ${e.name||"Error"} — ${e.message||e}`,"error");}
 }
-async function testOne(label,url,options){
- diagOutput.textContent+=`\\n\\n[${label}] جارٍ الاختبار…`;
+async function fetchTest(label,url,options){
+ showDiag(diagOutput.textContent+`\\n\\n${label}: جاري الاختبار…`);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{
-  const r=await fetchWithTimeout(url,options,12000);
-  const headers=[
-   `HTTP: ${r.status} ${r.statusText}`,
-   `Content-Type: ${r.headers.get("content-type")||"غير مكشوف للمتصفح"}`,
-   `Content-Length: ${r.headers.get("content-length")||"غير مكشوف للمتصفح"}`,
-   `Accept-Ranges: ${r.headers.get("accept-ranges")||"غير مكشوف للمتصفح"}`,
-   `Content-Range: ${r.headers.get("content-range")||"غير مكشوف للمتصفح"}`,
-   `Access-Control-Allow-Origin: ${r.headers.get("access-control-allow-origin")||"غير مكشوف"}`
-  ];
-  let bytes="لم تتم قراءة جسم الاستجابة";
-  if(label.includes("Range")){const b=await r.arrayBuffer();bytes=`حجم البيانات المقروءة: ${b.byteLength} بايت`;}
-  diagOutput.textContent+=`\\n${headers.join("\\n")}\\n${bytes}`;
-  return r.ok||r.status===206;
+  const r=await fetch(url,{...options,signal:controller.signal});
+  let extra="";
+  if(label==="Range"){
+   const body=await r.arrayBuffer();extra=`\\nbytes received=${body.byteLength}`;
+  }
+  const text=`\\n${label}: HTTP ${r.status} ${r.statusText}\\ncontent-type=${r.headers.get("content-type")||"not exposed"}\\ncontent-range=${r.headers.get("content-range")||"not exposed"}\\naccess-control-allow-origin=${r.headers.get("access-control-allow-origin")||"not exposed"}${extra}`;
+  showDiag(diagOutput.textContent+text);
+  return r.status===206||r.ok;
  }catch(e){
-  const msg=e.name==="AbortError"?"انتهت المهلة بعد 12 ثانية":`${e.name}: ${e.message}`;
-  diagOutput.textContent+=`\\nفشل الاختبار: ${msg}\\nالتفسير المحتمل: CORS أو اتصال/شبكة أو رفض الطلب من المصدر.`;
-  return false;
- }
+  const text=`\\n${label} FAILED: ${e.name}: ${e.message}\\nملاحظة: TypeError: Failed to fetch قد يكون CORS أو رفض اتصال أو مشكلة شبكة.`;
+  showDiag(diagOutput.textContent+text);return false;
+ }finally{clearTimeout(timer);}
 }
 async function diagnose(){
  const url=validateUrl();if(!url)return;
- diagBtn.disabled=true;diagOutput.textContent="بدء تشخيص المتصفح. ستظهر كل نتيجة فور انتهاء الاختبار.";
- status("جارٍ اختبار اتصال المتصفح بالمصدر…");
- const headOk=await testOne("HEAD",url,{method:"HEAD"});
- const rangeOk=await testOne("Range 0-99",url,{headers:{Range:"bytes=0-99"}});
- diagOutput.textContent+=`\\n\\nالخلاصة: HEAD ${headOk?"نجح":"لم ينجح"}، وRange ${rangeOk?"نجح":"لم ينجح"}.`;
- if(rangeOk)status("اختبار Range نجح من المتصفح. جرّب قراءة الأرشيف الآن.","ok");
- else status("المتصفح لم يتمكن من قراءة المصدر. راجع التشخيص أدناه؛ قد يكون CORS.","error");
+ diagBtn.disabled=true;showDiag("تشخيص المتصفح بدأ الآن…");
+ status("اختبار HEAD وRange من المتصفح…");
+ const h=await fetchTest("HEAD",url,{method:"HEAD"});
+ const r=await fetchTest("Range",url,{headers:{Range:"bytes=0-99"}});
+ showDiag(diagOutput.textContent+`\\n\\nالنتيجة النهائية: HEAD=${h?"نجح":"فشل"}، Range=${r?"نجح":"فشل"}`);
+ status(r?"نجح اختبار Range من المتصفح.":"لم ينجح Range من المتصفح؛ اقرأ تفاصيل التشخيص.",""+(r?"ok":"error"));
  diagBtn.disabled=false;
 }
-loadBtn.addEventListener("click",readArchive);
-$("sampleBtn").addEventListener("click",()=>urlInput.value=sampleUrl);
-diagBtn.addEventListener("click",diagnose);
-filterInput.addEventListener("input",()=>{const q=filterInput.value.toLowerCase();render(entries.filter(e=>e.name.toLowerCase().includes(q)));});
+function init(){
+ if(!loadBtn||!diagBtn||!urlInput){document.body.insertAdjacentHTML("afterbegin","<p style='color:red;padding:20px'>خطأ: عناصر الواجهة المطلوبة غير موجودة أو IDs لا تطابق app.js.</p>");return;}
+ loadBtn.addEventListener("click",readArchive);
+ diagBtn.addEventListener("click",diagnose);
+ $("sampleBtn")?.addEventListener("click",()=>{urlInput.value=sampleUrl;status("تم وضع رابط Lolinet التجريبي. اضغط قراءة الأرشيف.");});
+ filterInput?.addEventListener("input",()=>{const q=filterInput.value.toLowerCase();render(entries.filter(e=>e.name.toLowerCase().includes(q)));});
+ status("تم تحميل JavaScript وربط الأزرار. أدخل رابط ZIP وابدأ.");
+}
+window.addEventListener("error",e=>{status("JavaScript error: "+e.message,"error");showDiag(e.message+"\\n"+e.filename+":"+e.lineno);});
+window.addEventListener("unhandledrejection",e=>{status("خطأ غير معالج: "+(e.reason?.message||e.reason),"error");showDiag(String(e.reason?.stack||e.reason));});
+init();
