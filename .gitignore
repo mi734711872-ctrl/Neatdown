@@ -5,4 +5,5 @@ __pycache__/
 *.log
 logs/
 downloads/
+app.py.backup
 Neatdown-backups/
