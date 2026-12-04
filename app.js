@@ -1,55 +1,11 @@
-import { RemoteZipPointer } from "https://esm.sh/@gyng/remote-zip";
-
-const EXAMPLE_URL = "https://mirrors.lolinet.com/firmware/lenomola/2024/fogona/official/USC/XT2413-2_FOGONA_USC_13_T3TFS33.66-37-2-2-3_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml.zip";
-const $ = id => document.getElementById(id);
-let currentZip = null, currentFiles = [];
-
-function formatBytes(bytes) {
-  if (bytes === 0) return "0 B";
-  if (!Number.isFinite(bytes) || bytes == null) return "—";
-  const units = ["B","KB","MB","GB","TB"]; let n=bytes,i=0;
-  while(n>=1024 && i<units.length-1){n/=1024;i++;}
-  return `${n.toLocaleString("en-US",{maximumFractionDigits:2})} ${units[i]}`;
-}
-function setStatus(message,type="info"){
-  $("statusBox").classList.remove("hidden","error","success");
-  if(type==="error") $("statusBox").classList.add("error");
-  if(type==="success") $("statusBox").classList.add("success");
-  $("statusIcon").textContent=type==="error"?"⚠":type==="success"?"✓":"ℹ";
-  $("statusText").textContent=message;
-}
-function renderRows(filter=""){
-  const tbody=$("fileRows");tbody.replaceChildren();const q=filter.trim().toLowerCase();
-  const list=currentFiles.filter(f=>String(f.filename).replace(/\\\\/g,"/").toLowerCase().includes(q));
-  if(!list.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=4;td.className="no-files";td.textContent="لا توجد نتائج مطابقة.";tr.append(td);tbody.append(tr);return;}
-  for(const entry of list){
-    const name=String(entry.filename).replace(/\\\\/g,"/"),isDir=name.endsWith("/")||entry.attributes?.directory===true,tr=document.createElement("tr");
-    const nameTd=document.createElement("td");nameTd.className=`filename ${isDir?"folder":"file"}`;nameTd.textContent=isDir?`📁 ${name}`:`📄 ${name}`;
-    const typeTd=document.createElement("td");typeTd.textContent=isDir?"مجلد":"ملف";
-    const sizeTd=document.createElement("td");sizeTd.textContent=isDir?"—":formatBytes(entry.size);
-    const actionTd=document.createElement("td");
-    if(!isDir){const link=document.createElement("a");link.className="download";link.href="#";link.textContent="تحميل";link.addEventListener("click",async e=>{e.preventDefault();await downloadEntry(name,link);});actionTd.append(link);}else actionTd.textContent="—";
-    tr.append(nameTd,typeTd,sizeTd,actionTd);tbody.append(tr);
-  }
-  $("archiveMeta").textContent=`${currentFiles.length.toLocaleString()} عنصر • ${list.length.toLocaleString()} ظاهر`;
-}
-async function loadArchive(){
-  const raw=$("zipUrl").value.trim();if(!raw){setStatus("أدخل رابط ZIP أولاً.","error");return;}
-  let url;try{url=new URL(raw);if(!["http:","https:"].includes(url.protocol))throw Error();}catch{setStatus("الرابط غير صحيح. استخدم رابط HTTP أو HTTPS مباشر لملف ZIP.","error");return;}
-  $("loadBtn").disabled=true;$("loadBtn").textContent="جارٍ الفحص…";$("results").classList.add("hidden");currentZip=null;currentFiles=[];
-  setStatus("جارٍ الاتصال بالأرشيف وقراءة فهرس ZIP فقط…");
-  try{const zip=await new RemoteZipPointer({url}).populate();currentFiles=zip.files();currentZip=zip;$("results").classList.remove("hidden");$("searchInput").value="";renderRows();setStatus(`تم العثور على ${currentFiles.length.toLocaleString()} عنصر. اختر تحميل بجانب الملف المطلوب.`,"success");}
-  catch(err){console.error(err);setStatus(`تعذر قراءة الأرشيف. غالباً المصدر لا يسمح بـ CORS أو HTTP Range، أو الرابط ليس ZIP مباشراً. التفاصيل: ${err?.message||String(err)}`,"error");}
-  finally{$("loadBtn").disabled=false;$("loadBtn").textContent="عرض الملفات";}
-}
-async function downloadEntry(filename,link){
-  if(!currentZip)return;const original=link.textContent;link.textContent="جارٍ التحضير…";link.style.pointerEvents="none";setStatus(`جارٍ جلب الملف ${filename} من الأرشيف…`);
-  try{const bytes=await currentZip.fetch(filename),blob=new Blob([bytes]),objectUrl=URL.createObjectURL(blob),a=document.createElement("a");a.href=objectUrl;a.download=filename.split("/").pop()||"download";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);setStatus(`بدأ تنزيل ${filename} (${formatBytes(bytes.byteLength)}).`,"success");}
-  catch(err){console.error(err);setStatus(`فشل تنزيل الملف: ${err?.message||String(err)}`,"error");}
-  finally{link.textContent=original;link.style.pointerEvents="";}
-}
-$("loadBtn").addEventListener("click",loadArchive);
-$("zipUrl").addEventListener("keydown",e=>{if(e.key==="Enter")loadArchive();});
-$("sampleBtn").addEventListener("click",()=>$("zipUrl").value=EXAMPLE_URL);
-$("searchInput").addEventListener("input",e=>renderRows(e.target.value));
-$("zipUrl").value=EXAMPLE_URL;
+import { Zip } from "https://esm.sh/@gyng/remote-zip";
+const $=id=>document.getElementById(id),urlInput=$("zipUrl"),loadBtn=$("loadBtn"),statusBox=$("status"),summary=$("summary"),results=$("results"),rows=$("fileRows"),filterInput=$("filter"),count=$("count");
+let entries=[];
+const sampleUrl="https://mirrors.lolinet.com/firmware/lenomola/2024/fogona/official/USC/XT2413-2_FOGONA_USC_13_T3TFS33.66-37-2-2-3_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml.zip";
+function status(message,type=""){statusBox.className="status "+type;statusBox.textContent=message}
+function sizeText(n){if(n==null||!Number.isFinite(Number(n)))return "—";n=Number(n);const u=["B","KiB","MiB","GiB","TiB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return `${n.toFixed(i===0?0:2)} ${u[i]}`}
+function render(list=entries){rows.replaceChildren();count.textContent=`${list.length} عنصر`;for(const item of list){const tr=document.createElement("tr"),path=document.createElement("td");path.className="path";path.textContent=item.name;const type=document.createElement("td");type.textContent=item.directory?"مجلد":"ملف";const size=document.createElement("td");size.textContent=item.directory?"—":sizeText(item.size);const action=document.createElement("td");if(!item.directory){const btn=document.createElement("button");btn.textContent="تنزيل";btn.addEventListener("click",()=>downloadEntry(item));action.append(btn)}else action.textContent="—";tr.append(path,type,size,action);rows.append(tr)}}
+async function readArchive(){const url=urlInput.value.trim();if(!url)return status("أدخل رابط ZIP أولًا.","error");try{new URL(url)}catch{return status("الرابط غير صالح.","error")}loadBtn.disabled=true;entries=[];rows.replaceChildren();results.classList.add("hidden");summary.classList.add("hidden");status("جارٍ قراءة فهرس ZIP عبر طلبات Range…");try{const zip=new Zip(url);const list=await zip.getEntries();entries=list.map(e=>({name:e.filename,directory:Boolean(e.isDirectory),size:e.uncompressedSize??e.size??null,entry:e})).sort((a,b)=>a.name.localeCompare(b.name));render();results.classList.remove("hidden");summary.classList.remove("hidden");summary.textContent=`تمت قراءة الفهرس: ${entries.length} عنصر.`;status("نجحت قراءة فهرس الأرشيف.","ok")}catch(err){console.error(err);status(`فشلت القراءة: ${err?.message||err}. إذا ظهر Failed to fetch فغالبًا المتصفح ممنوع من CORS؛ ZIP64 ليس سببًا مؤكدًا.`,"error")}finally{loadBtn.disabled=false}}
+async function downloadEntry(item){try{status(`جارٍ تجهيز الملف: ${item.name}`);const blob=await item.entry.getData(new Blob());const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=item.name.split("/").pop()||"download";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);status(`تم تجهيز تنزيل ${item.name}.`,"ok")}catch(err){console.error(err);status(`تعذر التنزيل: ${err?.message||err}. قد يكون CORS أو فشل جلب نطاق الملف.`,"error")}}
+async function diagnose(){const url=urlInput.value.trim(),out=$("diagOutput");if(!url)return out.textContent="أدخل رابط ZIP أولًا.";out.textContent="اختبار HEAD وRange من المتصفح…";const lines=[];try{const r=await fetch(url,{method:"HEAD"});lines.push(`HEAD status: ${r.status}`,`Content-Type: ${r.headers.get("content-type")||"(not exposed)"}`,`Content-Length: ${r.headers.get("content-length")||"(not exposed)"}`,`Accept-Ranges: ${r.headers.get("accept-ranges")||"(not exposed)"}`)}catch(e){lines.push(`HEAD failed: ${e.message}`)}try{const r=await fetch(url,{headers:{Range:"bytes=0-99"}});lines.push(`Range status: ${r.status}`,`Content-Range: ${r.headers.get("content-range")||"(not exposed)"}`,`Range response bytes: ${(await r.arrayBuffer()).byteLength}`)}catch(e){lines.push(`Range fetch failed: ${e.message}`)}lines.push("curl 206 لا يثبت أن المتصفح مسموح له عبر CORS.");out.textContent=lines.join("\n")}
+loadBtn.addEventListener("click",readArchive);$("sampleBtn").addEventListener("click",()=>urlInput.value=sampleUrl);$("diagBtn").addEventListener("click",diagnose);filterInput.addEventListener("input",()=>{const q=filterInput.value.toLowerCase();render(entries.filter(e=>e.name.toLowerCase().includes(q)))});
